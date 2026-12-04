@@ -5,8 +5,8 @@ maintainer has already written by hand. Use the wording here, in product terms,
 and cite the entry id in `playbookMatch`. If nothing matches, say so with
 `"playbookMatch": null` so the team can add an entry.
 
-Links you may use in reporter-facing text: https://www.chareh.sh/download,
-https://www.chareh.sh/docs/..., https://nodejs.org, https://www.githubstatus.com,
+Links you may use in reporter-facing text: https://www.chaareh.com/download,
+https://www.chaareh.com/docs, https://nodejs.org, https://www.githubstatus.com,
 and issues or PRs in this repository. No other links.
 
 ---
@@ -148,7 +148,7 @@ incident, otherwise `needs_info`.
 
 **Tell the reporter:** check https://www.githubstatus.com. If there are
 uncommitted changes, click **Review & commit** first, then try again. Point to
-https://www.chareh.sh/docs/integrations/github#troubleshooting.
+https://www.chaareh.com/docs/integrations/github.
 
 **Source:** #3959, #4318, #3406, #3398. Verified on 1.12.0.
 
@@ -261,7 +261,7 @@ specific model or provider.
 **Assessment:** `feature_request`
 
 **Tell the reporter:** add it as a custom model, see
-https://www.chareh.sh/docs/guides/ai-models/custom-models. New built-in providers
+https://www.chaareh.com/docs/guides/ai-models. New built-in providers
 are only added when there is clear demand.
 
 **Source:** #4425, #4322, #4293.
@@ -289,7 +289,7 @@ to Agent mode and ask چاره to find the cause.
 **Assessment:** keep whatever else applies; add the step below.
 
 **Tell the reporter:** download the latest version from
-https://www.chareh.sh/download. If a release fixed this exact problem, say which
+https://www.chaareh.com/download. If a release fixed this exact problem, say which
 version and set `fixedIn`.
 
 **Source:** #3837, #3859, #3513, #4287, #4295.

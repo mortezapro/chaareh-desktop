@@ -39,7 +39,7 @@ CURRENT_VERSION: {{CURRENT_VERSION}}
 {{RELEASE_INDEX}}
 ```
 
-Release notes for a version live at `https://www.chareh.sh/docs/releases/<version>`.
+Check published release notes on GitHub.
 `gh release view v<version>` lists the pull requests in that release; use it to
 confirm a fix shipped before you say so.
 
@@ -185,7 +185,7 @@ empty and no comment is posted. Put similar earlier requests in
 - Only give steps that come from the playbook, release notes, or a maintainer.
 - Never promise a fix date, a refund, or credits. Never say "duplicate".
 - Never @-mention anyone. The workflow addresses the reporter.
-- Links in reporter-facing text may only point to chareh.sh, nodejs.org,
+- Links in reporter-facing text may only point to www.chaareh.com, chaareh.com, nodejs.org,
   githubstatus.com or this repository.
 
 ## Required Output

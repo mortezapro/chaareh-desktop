@@ -43,9 +43,9 @@ describe("prepare release tag script", () => {
       owner: "mortezapro",
       repo: "chaareh-desktop",
     });
-    expect(getRepoParts("chareh-sh/chareh")).toEqual({
-      owner: "chareh-sh",
-      repo: "chareh",
+    expect(getRepoParts("example/project")).toEqual({
+      owner: "example",
+      repo: "project",
     });
   });
 
@@ -59,7 +59,7 @@ describe("prepare release tag script", () => {
 
     await expect(
       findReleaseByTag({
-        owner: "chareh-sh",
+        owner: "mortezapro",
         repo: "چاره",
         tagName: "v1.3.0",
         token: "token",
@@ -87,7 +87,7 @@ describe("prepare release tag script", () => {
 
     await expect(
       findReleaseByTag({
-        owner: "chareh-sh",
+        owner: "mortezapro",
         repo: "چاره",
         tagName: "v1.3.0",
         token: "token",
@@ -112,7 +112,7 @@ describe("prepare release tag script", () => {
 
     await expect(
       findReleaseByTag({
-        owner: "chareh-sh",
+        owner: "mortezapro",
         repo: "چاره",
         tagName: "v1.3.0",
         token: "token",

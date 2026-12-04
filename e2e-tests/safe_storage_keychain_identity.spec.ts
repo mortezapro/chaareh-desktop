@@ -1,5 +1,5 @@
 /**
- * Regression tests for https://github.com/chareh-sh/chareh/issues/3837: secrets
+ * Regression tests for secrets that
  * encrypted with Electron safeStorage on macOS were becoming unreadable after
  * upgrading from Electron 40 to Electron 43 (and, more generally, whenever a
  * session resolved a different Keychain identity than the one a secret was

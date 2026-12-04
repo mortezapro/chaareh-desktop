@@ -1,6 +1,6 @@
 ---
 name: چاره Hub Issue
-about: Found an issue with chareh.sh/hub?
+about: Found an issue with چاره Hub?
 title: "[hub]"
 labels: "hub"
 assignees: ""

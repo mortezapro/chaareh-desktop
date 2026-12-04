@@ -8,7 +8,7 @@ assignees: ""
 
 <!--
 We recommend filing bugs from the app because it automatically includes logs and system info!
-https://www.chareh.sh/docs/help#report-a-bug
+https://www.chaareh.com/docs/help/support
 
 Please fill in all fields in English.
 -->

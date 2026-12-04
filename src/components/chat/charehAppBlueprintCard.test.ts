@@ -11,14 +11,14 @@ const templates: Template[] = [
     isOfficial: true,
   },
   {
-    id: "chareh-sh/community-template",
+    id: "example/community-template",
     title: "Community Template",
     description: "Community template",
     imageUrl: "community.png",
     isOfficial: false,
   },
   {
-    id: "chareh-sh/selected-community-template",
+    id: "example/selected-community-template",
     title: "Selected Community Template",
     description: "Selected community template",
     imageUrl: "selected-community.png",
@@ -39,8 +39,8 @@ describe("getAppBlueprintTemplateOptions", () => {
     expect(
       getAppBlueprintTemplateOptions(
         templates,
-        "chareh-sh/selected-community-template",
+        "example/selected-community-template",
       ).map((template) => template.id),
-    ).toEqual(["react", "chareh-sh/selected-community-template"]);
+    ).toEqual(["react", "example/selected-community-template"]);
   });
 });

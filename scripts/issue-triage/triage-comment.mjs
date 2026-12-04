@@ -50,8 +50,8 @@ const LIMITS = {
 };
 
 const ALLOWED_HOSTS = new Set([
-  "www.chareh.sh",
-  "chareh.sh",
+  "www.chaareh.com",
+  "chaareh.com",
   "academy.chareh.sh",
   "nodejs.org",
   "www.githubstatus.com",
@@ -239,7 +239,7 @@ export function normalizeTriage(
     }
     fixedIn = {
       version,
-      url: `https://www.chareh.sh/docs/releases/${version}`,
+      url: "https://github.com/mortezapro/chaareh-desktop/releases",
     };
   }
   if (assessment === "fixed_in_release" && !fixedIn) {
@@ -321,10 +321,10 @@ function renderSteps(label, steps) {
 function stepsWithUpdate(triage) {
   if (!triage.fixedIn) return triage.steps;
   const alreadyMentionsDownload = triage.steps.some((step) =>
-    /chareh\.sh\/download/i.test(step),
+    /chaareh\.com\/download/i.test(step),
   );
   if (alreadyMentionsDownload) return triage.steps;
-  const update = `Update to چاره ${triage.fixedIn.version} or newer from https://www.chareh.sh/download, which includes the fix ([release notes](${triage.fixedIn.url})).`;
+  const update = `Update to چاره ${triage.fixedIn.version} or newer from https://www.chaareh.com/download, which includes the fix ([release notes](${triage.fixedIn.url})).`;
   return [update, ...triage.steps].slice(0, LIMITS.steps);
 }
 

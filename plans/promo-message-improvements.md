@@ -62,8 +62,8 @@
 
 - Cap impressions per day; escalate offer strength with usage; stop showing a message a user has clicked.
 
-## Link destination: chareh.sh/pro vs academy sign-in→checkout
+## Link destination: chaareh.com/charehsaz#pricing vs academy sign-in→checkout
 
-- **Education-style messages** (user may not know what Pro is) → `https://www.chareh.sh/pro?utm_...` — consideration page, low bounce.
+- **Education-style messages** (user may not know what Pro is) → `https://www.chaareh.com/charehsaz#pricing` — consideration page, low bounce.
 - **Direct-offer messages** ("Start your free 7-day trial") → `https://academy.chareh.sh/redirect-to-checkout?trialCode=7PRO30&utm_...` — same pattern the app already uses. Prefer this over hardcoding `/sign-in?redirect_url=...`: the redirect endpoint owns the auth flow (survives auth changes) and carries the trial code.
-- **Best of both**: click → in-app `charehProTrialDialog`, which offers "Start Free Trial" (checkout) and "Learn more" (/pro). Warm the user before the sign-in wall.
+- **Best of both**: click → in-app `charehProTrialDialog`, which offers "Start Free Trial" (checkout) and "Learn more" (/charehsaz#pricing). Warm the user before the sign-in wall.

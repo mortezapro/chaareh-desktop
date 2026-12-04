@@ -6,7 +6,7 @@ labels: "add-template"
 assignees: ""
 ---
 
-If you'd like to add a template to چاره Hub, follow the [Add Template guide](https://chareh.sh/docs/templates/add-template).
+If you'd like to add a template to چاره Hub, follow the [documentation](https://www.chaareh.com/docs).
 
 **Template name:**
 
