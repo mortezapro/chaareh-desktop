@@ -27,7 +27,7 @@ test("opens an app in a second product window and survives closing the initiator
     .press("Enter");
 
   const secondWindow = await secondWindowPromise;
-  await secondWindow.waitForLoadState("load");
+  await secondWindow.waitForLoadState("domcontentloaded");
   await expect(secondWindow).toHaveURL(/app-details/, {
     timeout: Timeout.MEDIUM,
   });
