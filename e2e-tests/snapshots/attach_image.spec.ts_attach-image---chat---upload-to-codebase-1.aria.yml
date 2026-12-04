@@ -1,0 +1,18 @@
+- button "بازگردانی به این نقطه"
+- paragraph: basic
+- button "نوشتن فایل file1.txt ویرایش"
+- text: خلاصهٔ اجرا
+- paragraph: More EOM
+- button "کپی"
+- button "بازگردانی به این نقطه"
+- paragraph: tc=local-agent/upload-image-to-codebase [[UPLOAD_IMAGE_TO_CODEBASE]]
+- 'button "Expand image: logo.png"'
+- paragraph: I'll upload your image to the codebase.
+- text: file.png کپی
+- text: "کپی شد From: attachments:logo.png To: new/image/file.png Copy uploaded image to codebase خلاصهٔ اجرا"
+- paragraph: I've copied the image to new/image/file.png.
+- button "کپی"
+- text: "[[Version 2: files changed]]"
+- button "A new/image/file.png"
+- button "واگرد"
+- button "تلاش دوباره"

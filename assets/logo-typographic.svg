@@ -1,0 +1,62 @@
+<svg width="960" height="320" viewBox="0 0 960 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title description">
+  <title id="title">لوگوی تایپوگرافی چاره</title>
+  <desc id="description">واژهٔ چاره با سه نقطهٔ هم‌ردیف برای حرف چ و حرف ه الهام‌گرفته از شبکهٔ هوش مصنوعی.</desc>
+  <defs>
+    <linearGradient id="ink" x1="218" y1="48" x2="760" y2="270" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9B7BFF"/>
+      <stop offset="0.48" stop-color="#6B4CFF"/>
+      <stop offset="1" stop-color="#24154F"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="294" y1="70" x2="398" y2="231" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A5F3FC"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+    <filter id="glow" x="198" y="28" width="585" height="255" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="9" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.42 0 0 0 0 0.30 0 0 0 0 1 0 0 0 0.28 0" result="purpleBlur"/>
+      <feMerge><feMergeNode in="purpleBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- A subtle baseline keeps the Arabic letterforms visually connected. -->
+  <path d="M214 208C303 220 387 218 470 208C553 198 634 199 747 210" stroke="url(#ink)" stroke-width="12" stroke-linecap="round" opacity=".16"/>
+
+  <g filter="url(#glow)" stroke="url(#ink)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <!-- چ -->
+    <path d="M736 95C709 72 669 66 637 81C597 99 579 137 590 169C601 202 641 215 681 199C713 187 737 159 753 121"/>
+    <path d="M588 168C565 183 540 190 510 190"/>
+
+    <!-- ا -->
+    <path d="M510 74V192"/>
+
+    <!-- ر -->
+    <path d="M475 121C447 104 418 106 401 123C382 142 386 173 409 187C430 200 457 196 482 176"/>
+
+    <!-- ه: a loop that resolves into an AI-network signal. -->
+    <path d="M365 128C342 99 301 94 270 117C234 144 238 199 275 217C310 233 353 217 365 184C373 161 371 143 365 128Z"/>
+    <path d="M275 217C257 232 235 239 211 239"/>
+  </g>
+
+  <!-- The three dots of چ become a crisp, horizontal data signal. -->
+  <g fill="url(#ink)">
+    <circle cx="627" cy="244" r="13"/>
+    <circle cx="671" cy="244" r="13"/>
+    <circle cx="715" cy="244" r="13"/>
+  </g>
+
+  <!-- Neural detail inside ه: connected nodes, deliberately quieter than the wordmark. -->
+  <g stroke="url(#signal)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M278 151L309 130L338 151L326 184L289 190L278 151Z" opacity=".9"/>
+    <path d="M309 130V106M338 151L359 141M289 190L268 204" opacity=".72"/>
+  </g>
+  <g fill="url(#signal)">
+    <circle cx="278" cy="151" r="8"/>
+    <circle cx="309" cy="130" r="8"/>
+    <circle cx="338" cy="151" r="8"/>
+    <circle cx="326" cy="184" r="8"/>
+    <circle cx="289" cy="190" r="8"/>
+    <circle cx="309" cy="106" r="6"/>
+    <circle cx="359" cy="141" r="6"/>
+    <circle cx="268" cy="204" r="6"/>
+  </g>
+</svg>

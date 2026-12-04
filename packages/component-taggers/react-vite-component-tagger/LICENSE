@@ -1,0 +1,48 @@
+Chareh Desktop Source-Available License
+Version 1.0
+
+1. Scope
+
+The Chareh Desktop distribution as a whole is offered under this
+noncommercial license. The maintainer grants permissions only to the
+extent they have the rights to do so. Existing rights and license
+obligations for third-party material remain in effect.
+
+2. Noncommercial permissions
+
+You may inspect and audit the source code, build and run the software for
+personal noncommercial use, and make local changes for noncommercial use.
+You may share noncommercial copies, including modified versions, with
+these terms and applicable copyright and license notices intact. Mark any
+copies you modify as modified. These terms apply to recipients of the
+covered material.
+
+Commercial use of Chareh Desktop as distributed by this project is prohibited. The prohibition also applies to all material covered by this license. This includes
+selling it, offering it as part of a paid product or service, using it to
+provide paid services, or using it for the internal operations of a
+for-profit business.
+
+3. Participation and security reports
+
+Bug reports and other issues are welcome through GitHub Issues without
+prior approval. You may contribute fixes through pull requests. Before
+starting development of a new feature intended for this project, contact
+the maintainer directly on Telegram at https://t.me/mortezagoodarzi1 to
+discuss the scope. Report suspected security vulnerabilities privately
+using SECURITY.md.
+
+By intentionally submitting a contribution for inclusion, you confirm
+that you have the right to submit it and permit the maintainer and
+recipients to use, modify, and distribute it under these terms, unless
+you and the maintainer agree otherwise in writing.
+
+4. Warranty
+
+Source access is provided to enable independent security review. The
+software is provided as is, without warranties, including any warranty
+of security or fitness for a particular purpose. To the extent permitted
+by applicable law, the maintainers and contributors are not liable for
+damages arising from use of the software.
+
+The Persian translation is in LICENSE.fa.md. The English text governs
+if the two versions differ.

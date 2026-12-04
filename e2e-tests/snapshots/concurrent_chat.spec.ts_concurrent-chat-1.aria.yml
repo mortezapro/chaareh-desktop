@@ -1,0 +1,7 @@
+- button "بازگردانی به این نقطه"
+- paragraph: tc=chat2
+- text: پاسخ
+- paragraph: chat2Task completed.
+- button "کپی"
+- button "واگرد"
+- button "تلاش دوباره"

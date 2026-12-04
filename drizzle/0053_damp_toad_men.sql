@@ -1,0 +1,1 @@
+ALTER TABLE `apps` ADD `database_needs_reconnect` integer DEFAULT false NOT NULL;

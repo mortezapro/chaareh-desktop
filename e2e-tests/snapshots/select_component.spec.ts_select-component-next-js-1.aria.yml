@@ -1,0 +1,6 @@
+- main:
+  - heading "Blank page" [level=1]
+- link "Made with چاره":
+  - /url: https://www.chareh.sh/
+- text: h1 src/app/page.tsx
+- alert

@@ -1,0 +1,1 @@
+ALTER TABLE `apps` ADD `design_profile_json` text;

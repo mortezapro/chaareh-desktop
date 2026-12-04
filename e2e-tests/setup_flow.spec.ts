@@ -1,0 +1,461 @@
+import {
+  testWithConfig,
+  Timeout,
+  type PageObject,
+} from "./helpers/test_helper";
+import { expect, type Locator } from "@playwright/test";
+import * as fs from "fs";
+import path from "path";
+
+const testSetup = testWithConfig({
+  showSetupScreen: true,
+});
+
+testSetup.describe("Setup Flow", () => {
+  testSetup("setup dialog shows AI provider options", async ({ po }) => {
+    const dialog = await openAiSetupDialog(po);
+
+    await expect(dialog.getByRole("button", { name: "Google" })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "OpenRouter" }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Other providers" }),
+    ).toBeVisible();
+  });
+
+  testSetup("AI provider setup flow", async ({ po }) => {
+    let dialog = await openAiSetupDialog(po);
+
+    await dialog.getByRole("button", { name: "Google" }).press("Enter");
+    await expect(
+      po.page.getByRole("heading", { name: "پیکربندی Google" }),
+    ).toBeVisible({ timeout: Timeout.MEDIUM });
+    await po.page.getByRole("button", { name: "به عقب برگرد" }).press("Enter");
+
+    dialog = await openAiSetupDialog(po);
+    await dialog.getByRole("button", { name: "OpenRouter" }).press("Enter");
+    await expect(
+      po.page.getByRole("heading", { name: "پیکربندی OpenRouter" }),
+    ).toBeVisible({ timeout: Timeout.MEDIUM });
+    await po.page.getByRole("button", { name: "به عقب برگرد" }).press("Enter");
+
+    dialog = await openAiSetupDialog(po);
+    await dialog
+      .getByRole("button", { name: "Other providers" })
+      .press("Enter");
+    await expect(
+      po.page.getByRole("heading", { level: 1, name: "تنظیمات" }),
+    ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+    await po.navigation.goToAppsTab();
+
+    await expect(
+      po.page.getByRole("heading", { name: "شروع کار با چاره" }),
+    ).toBeVisible({ timeout: Timeout.MEDIUM });
+  });
+
+  testSetup(
+    "Google API key setup resumes the pending first prompt",
+    async ({ po }) => {
+      await po.settings.seedFakeModelSelection();
+      const prompt = "Build a tiny habit tracker";
+      const dialog = await openAiSetupDialog(po, prompt);
+
+      await setupGoogleKeyAndExpectResume(po, dialog, prompt);
+    },
+  );
+
+  testSetup(
+    "Enter-key submit resumes the pending first prompt after Google API key setup",
+    async ({ po }) => {
+      await po.settings.seedFakeModelSelection();
+      const prompt = "Build a tiny recipe box";
+
+      // Submit with the Enter key instead of the send button: the Enter path
+      // goes through EnterKeyPlugin, which once cleared the editor even when
+      // the submit was rejected and queued as a pending first prompt.
+      const dialog = await openAiSetupDialog(po, prompt, { submit: "enter" });
+
+      // The queued prompt must survive while the user configures a provider;
+      // if it's wiped here, the auto-resume effect on the home page has
+      // nothing to submit and silently arms itself on the next keystroke.
+      await expect(po.chatActions.getChatInput()).toContainText(prompt, {
+        timeout: Timeout.MEDIUM,
+      });
+
+      await setupGoogleKeyAndExpectResume(po, dialog, prompt);
+    },
+  );
+
+  testSetup(
+    "OpenRouter API key setup resumes the pending first prompt in Agent mode",
+    async ({ po }) => {
+      await po.settings.seedFakeModelSelection();
+      const prompt = "Build a tiny meal planner";
+      const dialog = await openAiSetupDialog(po, prompt);
+
+      await dialog.getByRole("button", { name: "OpenRouter" }).press("Enter");
+      await expect(
+        po.page.getByRole("heading", { name: "پیکربندی OpenRouter" }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+      await po.page
+        .getByPlaceholder(/کلید API جدید OpenRouter را اینجا وارد کنید/)
+        .fill("test-openrouter-key-12345");
+      await po.page.getByRole("button", { name: "ذخیرهٔ کلید" }).press("Enter");
+      await expectProviderApiKeySaved(
+        po,
+        "openrouter",
+        "test-openrouter-key-12345",
+      );
+
+      await expect(
+        po.page.getByTestId("messages-list").getByText(prompt),
+      ).toBeVisible({ timeout: Timeout.EXTRA_LONG });
+      await po.chatActions.waitForChatCompletion({
+        timeout: Timeout.EXTRA_LONG,
+      });
+      await expect(po.page.getByRole("dialog")).not.toBeVisible();
+      await expectSelectedApp(po);
+      await expectAgentMode(po);
+    },
+  );
+
+  testSetup(
+    "Google clipboard paste and save persists the key and resumes the pending first prompt",
+    async ({ po }) => {
+      await po.settings.seedFakeModelSelection();
+      const prompt = "Build a tiny reading list";
+      const apiKey = "test-google-clipboard-key-12345";
+      const dialog = await openAiSetupDialog(po, prompt);
+
+      await dialog.getByRole("button", { name: "Google" }).press("Enter");
+      await expect(
+        po.page.getByRole("heading", { name: "پیکربندی Google" }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+      await po.page
+        .context()
+        .grantPermissions(["clipboard-read", "clipboard-write"]);
+      await po.page.evaluate(
+        (key) => navigator.clipboard.writeText(key),
+        apiKey,
+      );
+      await po.page
+        .getByRole("button", { name: "چسباندن و ذخیره" })
+        .press("Enter");
+      await expectProviderApiKeySaved(po, "google", apiKey);
+
+      await expect(
+        po.page.getByTestId("messages-list").getByText(prompt),
+      ).toBeVisible({ timeout: Timeout.EXTRA_LONG });
+      await po.chatActions.waitForChatCompletion({
+        timeout: Timeout.EXTRA_LONG,
+      });
+      await expect(po.page.getByRole("dialog")).not.toBeVisible();
+      await expectSelectedApp(po);
+    },
+  );
+
+  testSetup(
+    "invalid Google API key can be retried without saving or resuming",
+    async ({ po }) => {
+      await po.settings.seedFakeModelSelection();
+      const prompt = "Build a tiny focus timer";
+      const dialog = await openAiSetupDialog(po, prompt);
+
+      await dialog.getByRole("button", { name: "Google" }).press("Enter");
+      await expect(
+        po.page.getByRole("heading", { name: "پیکربندی Google" }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+      await po.page
+        .getByPlaceholder(/کلید API جدید Google را اینجا وارد کنید/)
+        .fill("invalid-google-key");
+      await po.page.getByRole("button", { name: "ذخیرهٔ کلید" }).press("Enter");
+
+      const validationDialog = po.page.getByRole("alertdialog");
+      await expect(
+        validationDialog.getByRole("heading", {
+          name: "API key rejected",
+        }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+      await validationDialog
+        .getByRole("button", { name: "Try another API key" })
+        .press("Enter");
+      await expect(validationDialog).toBeHidden({
+        timeout: Timeout.MEDIUM,
+      });
+
+      const settingsAfterRetry = po.settings.recordSettings() as {
+        providerSettings?: Record<string, unknown>;
+      };
+      expect(settingsAfterRetry.providerSettings?.google).toBe(undefined);
+      await expect(
+        po.page.getByRole("heading", { name: "پیکربندی Google" }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+      await po.page.getByRole("button", { name: "آزمایش کلید" }).press("Enter");
+      await expect(
+        validationDialog.getByRole("heading", {
+          name: "API key rejected",
+        }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+      await expect(
+        validationDialog.getByRole("button", { name: "Keep invalid API key" }),
+      ).toBeHidden();
+      await validationDialog
+        .getByRole("button", { name: "Try another API key" })
+        .press("Enter");
+      await expect(validationDialog).toBeHidden({
+        timeout: Timeout.MEDIUM,
+      });
+
+      await po.page.getByRole("button", { name: "ذخیرهٔ کلید" }).press("Enter");
+      await expect(
+        validationDialog.getByRole("heading", {
+          name: "API key rejected",
+        }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+      await validationDialog
+        .getByRole("button", { name: "Keep invalid API key" })
+        .press("Enter");
+
+      await expect(
+        po.page.getByTestId("messages-list").getByText(prompt),
+      ).toBeVisible({ timeout: Timeout.EXTRA_LONG });
+      await po.chatActions.waitForChatCompletion({
+        timeout: Timeout.EXTRA_LONG,
+      });
+      await expectSelectedApp(po);
+    },
+  );
+
+  testSetup(
+    "Google API key setup resumes an attachment-only first prompt",
+    async ({ po }) => {
+      await po.settings.seedFakeModelSelection();
+      // Agentic Build receives attachment logical paths rather than eagerly
+      // inlined contents. The marker in the filename makes the fake model dump
+      // that request while remaining a valid logical attachment path.
+      const attachmentPath =
+        "e2e-tests/fixtures/[dump]-attachment-only-setup-resume.txt";
+      const dialog = await openAiSetupDialog(po, "", {
+        beforeSubmit: async () => {
+          await attachHomeChatContextFile(po, attachmentPath);
+        },
+      });
+
+      await dialog.getByRole("button", { name: "Google" }).press("Enter");
+      await expect(
+        po.page.getByRole("heading", { name: "پیکربندی Google" }),
+      ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+      await po.page
+        .getByPlaceholder(/کلید API جدید Google را اینجا وارد کنید/)
+        .fill("test-google-key-12345");
+      await po.page.getByRole("button", { name: "ذخیرهٔ کلید" }).press("Enter");
+
+      await expect(po.page.getByText("[[chareh-dump-path=")).toBeVisible({
+        timeout: Timeout.EXTRA_LONG,
+      });
+      await po.chatActions.waitForChatCompletion({
+        timeout: Timeout.EXTRA_LONG,
+      });
+      await expect(po.page.getByRole("dialog")).not.toBeVisible();
+      await expectSelectedApp(po);
+
+      const dump = await readLastServerDump(po);
+      const serializedDump = JSON.stringify(dump);
+      expect(serializedDump).toContain(
+        "attachments:[dump]-attachment-only-setup-resume.txt",
+      );
+
+      // Prove the resumed turn persisted both the logical mapping and payload
+      // used by attachment-aware agent tools such as read_file.
+      const appPath = await po.appManagement.getCurrentAppPath();
+      const mediaDir = path.join(appPath, ".chareh", "media");
+      const manifest = JSON.parse(
+        fs.readFileSync(
+          path.join(mediaDir, "attachments-manifest.json"),
+          "utf8",
+        ),
+      ) as Array<{
+        logicalName: string;
+        originalName: string;
+        storedFileName: string;
+      }>;
+      const attachment = manifest.find(
+        (entry) =>
+          entry.logicalName === "[dump]-attachment-only-setup-resume.txt",
+      );
+      expect(attachment).toMatchObject({
+        originalName: "[dump]-attachment-only-setup-resume.txt",
+      });
+      expect(
+        fs.readFileSync(
+          path.join(mediaDir, attachment!.storedFileName),
+          "utf8",
+        ),
+      ).toContain("Attachment-only setup resume fixture.");
+    },
+  );
+});
+
+async function expectAgentMode(po: PageObject) {
+  await expect(po.page.getByTestId("chat-mode-selector")).toHaveAttribute(
+    "aria-label",
+    "حالت گفت‌وگو: عامل",
+  );
+}
+
+async function setupGoogleKeyAndExpectResume(
+  po: PageObject,
+  dialog: Locator,
+  prompt: string,
+) {
+  await dialog.getByRole("button", { name: "Google" }).press("Enter");
+  await expect(
+    po.page.getByRole("heading", { name: "پیکربندی Google" }),
+  ).toBeVisible({ timeout: Timeout.MEDIUM });
+
+  await po.page
+    .getByPlaceholder(/کلید API جدید Google را اینجا وارد کنید/)
+    .fill("test-google-key-12345");
+  await po.page.getByRole("button", { name: "ذخیرهٔ کلید" }).press("Enter");
+  await expectProviderApiKeySaved(po, "google", "test-google-key-12345");
+
+  await expect(
+    po.page.getByTestId("messages-list").getByText(prompt),
+  ).toBeVisible({ timeout: Timeout.EXTRA_LONG });
+  await po.chatActions.waitForChatCompletion({
+    timeout: Timeout.EXTRA_LONG,
+  });
+  await expect(po.page.getByRole("dialog")).not.toBeVisible();
+  await expectSelectedApp(po);
+}
+
+async function expectSelectedApp(po: PageObject) {
+  await expect
+    .poll(
+      async () =>
+        await po.page
+          .getByTestId("title-bar-app-name-button")
+          .getAttribute("data-app-name"),
+      { timeout: Timeout.MEDIUM },
+    )
+    .not.toBe("");
+}
+
+async function expectProviderApiKeySaved(
+  po: PageObject,
+  provider: string,
+  expectedApiKey: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const settings = await po.page.evaluate(async () => {
+          const ipcRenderer = (window as any).electron.ipcRenderer;
+          return ipcRenderer.invoke("get-user-settings");
+        });
+        return settings.providerSettings?.[provider]?.apiKey?.value;
+      },
+      { timeout: Timeout.MEDIUM },
+    )
+    .toBe(expectedApiKey);
+}
+
+async function openAiSetupDialog(
+  po: PageObject,
+  prompt = "Build a todo app",
+  options: {
+    beforeSubmit?: () => Promise<void>;
+    // Enter and the send button are distinct code paths (EnterKeyPlugin vs
+    // the button's click handler — see rules/e2e-testing.md).
+    submit?: "button" | "enter";
+  } = {},
+) {
+  await po.navigation.goToAppsTab();
+  const chatInput = po.chatActions.getChatInput();
+  await expect(chatInput).toBeVisible({ timeout: Timeout.MEDIUM });
+  await expect(async () => {
+    await chatInput.fill(prompt, { timeout: 1_000 });
+    await expect(chatInput).toContainText(prompt, {
+      timeout: 1_000,
+    });
+    if (prompt.trim()) {
+      await expect(
+        po.chatActions
+          .getHomeChatInputContainer()
+          .getByRole("button", { name: /^(ارسال پیام|بفرست)$/ }),
+      ).toBeEnabled({ timeout: 1_000 });
+    }
+  }).toPass({ timeout: Timeout.MEDIUM });
+
+  await options.beforeSubmit?.();
+
+  await expect(
+    po.chatActions
+      .getHomeChatInputContainer()
+      .getByRole("button", { name: /^(ارسال پیام|بفرست)$/ }),
+  ).toBeEnabled({ timeout: Timeout.MEDIUM });
+
+  if (options.submit === "enter") {
+    await chatInput.press("Enter");
+  } else {
+    await po.chatActions
+      .getHomeChatInputContainer()
+      .getByRole("button", { name: /^(ارسال پیام|بفرست)$/ })
+      .press("Enter");
+  }
+
+  const dialog = po.page.getByRole("dialog", {
+    name: "تقریباً آماده ساخت هستید",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible({ timeout: Timeout.MEDIUM });
+  return dialog;
+}
+
+async function attachHomeChatContextFile(po: PageObject, filePath: string) {
+  await po.chatActions
+    .getHomeChatInputContainer()
+    .getByTestId("auxiliary-actions-menu")
+    .press("Enter");
+
+  await po.page.getByRole("menuitem", { name: "پیوست فایل‌ها" }).press("Enter");
+
+  const chatContextItem = po.page.getByText(
+    "پیوست‌کردن فایل به‌عنوان زمینهٔ گفت‌وگو",
+  );
+  await expect(chatContextItem).toBeVisible({ timeout: Timeout.MEDIUM });
+
+  const fileChooserPromise = po.page.waitForEvent("filechooser");
+  await chatContextItem.click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles(filePath);
+  const fileName = filePath.split("/").pop() ?? filePath;
+  await expect(po.page.getByText(fileName, { exact: true })).toBeVisible({
+    timeout: Timeout.MEDIUM,
+  });
+}
+
+async function readLastServerDump(po: PageObject) {
+  const messagesListText = await po.page
+    .getByTestId("messages-list")
+    .textContent();
+  const dumpPathMatches =
+    messagesListText?.match(/\[\[chareh-dump-path=([^\]]+)\]\]/g) ?? [];
+  expect(dumpPathMatches.length).toBeGreaterThan(0);
+
+  const lastDumpPath = dumpPathMatches[dumpPathMatches.length - 1].match(
+    /\[\[chareh-dump-path=([^\]]+)\]\]/,
+  )?.[1];
+  if (!lastDumpPath) {
+    throw new Error("No dump file path found");
+  }
+
+  return JSON.parse(fs.readFileSync(lastDumpPath, "utf-8"));
+}

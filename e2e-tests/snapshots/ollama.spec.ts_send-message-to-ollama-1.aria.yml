@@ -1,0 +1,9 @@
+- button "بازگردانی به این نقطه"
+- paragraph: hi
+- button "نوشتن فایل file1.txt ویرایش"
+- text: خلاصهٔ اجرا
+- paragraph: More EOM
+- button "کپی"
+- text: testollama
+- button "واگرد"
+- button "تلاش دوباره"

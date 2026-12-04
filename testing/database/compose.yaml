@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: chareh_test
+      POSTGRES_PASSWORD: test_only
+      POSTGRES_DB: chareh_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_USER: chareh_test
+      MYSQL_PASSWORD: test_only
+      MYSQL_DATABASE: chareh_test
+      MYSQL_ROOT_PASSWORD: root_test_only
+    ports:
+      - "127.0.0.1:53306:3306"
+    tmpfs:
+      - /var/lib/mysql

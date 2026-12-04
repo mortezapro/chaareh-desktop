@@ -1,0 +1,447 @@
+import { useEffect } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DeleteConfirmationDialog } from "@/components/DeleteConfirmationDialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useMcp } from "@/hooks/useMcp";
+import { useMcpCatalog } from "@/hooks/useMcpCatalog";
+import type { McpToolConsent } from "@/ipc/types";
+import {
+  AZURE_DEVOPS_CATALOG_SLUG,
+  AZURE_DEVOPS_DISPLAY_NAME,
+} from "@/ipc/shared/builtin_mcp_catalog";
+import { useOauthStorageEncrypted } from "./AddPluginDialog";
+import { CatalogBadge } from "./CatalogBadge";
+import { OauthPlaintextStorageAlert } from "./OauthPlaintextStorageAlert";
+import { KeyValueEditor, arrayToJsonObject } from "./KeyValueEditor";
+import { PluginSetupSection } from "./PluginSetupSection";
+import { serverNeedsSetup } from "./pluginSetup";
+import { usePluginConnect, type ConnectFeedback } from "./usePluginConnect";
+import { useTranslation } from "react-i18next";
+
+// Keyed on the full kind union so adding a feedback kind forces a
+// title here instead of silently reusing another kind's.
+const FEEDBACK_TITLES: Record<ConnectFeedback["kind"], string> = {
+  unauthorized: "سرور به احراز هویت نیاز دارد",
+  discovery_failed: "سرور از OAuth پشتیبانی نمی‌کند",
+  credentials: "احراز هویت ناموفق بود",
+};
+
+// Shown in place of an editable list when the stored values can't be
+// decrypted. Editing is locked because the list would render empty and
+// saving it would overwrite the real values.
+function UnreadableSecretsNotice() {
+  return (
+    <Alert variant="destructive" className="mb-3">
+      <AlertTitle>مقادیر ذخیره‌شده قابل خواندن نیستند</AlertTitle>
+      <AlertDescription>
+        این مقادیر به‌صورت رمزنگاری‌شده ذخیره شده‌اند و قابل رمزگشایی نیستند؛ معمولاً
+        به‌خاطر در دسترس نبودن دسته‌کلید سیستم‌عامل. ویرایش غیرفعال است تا مقادیر
+        ذخیره‌شده بازنویسی نشوند. دسته‌کلید را بازیابی کنید و این صفحه را دوباره
+        باز کنید، یا افزونه را حذف و دوباره اضافه کنید.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export function PluginDetailPage({
+  serverId,
+  onClose,
+}: {
+  serverId: number;
+  onClose?: () => void;
+}) {
+  const { t } = useTranslation("home");
+  const navigate = useNavigate();
+  const {
+    servers,
+    toolsByServer,
+    statusByServer,
+    consentsMap,
+    isServersLoading,
+    toggleEnabled,
+    deleteServer,
+    setToolConsent: updateToolConsent,
+    updateServer,
+    isUpdatingServer,
+  } = useMcp();
+  const {
+    connectingServerId,
+    disconnectingServerId,
+    feedbackFor,
+    onConnect,
+    onDisconnect,
+    onEnableOAuthAndRetry,
+    onDisableOAuthAndRetry,
+  } = usePluginConnect();
+
+  // The server's catalog entry supplies the declared setup fields. It's a
+  // cached read that returns nothing for manually-added servers.
+  const catalogQuery = useMcpCatalog();
+
+  // The plugins list only warns once a server already holds a secret,
+  // so the warning has to appear here too: this is where the first one
+  // gets entered.
+  const oauthStorageEncrypted = useOauthStorageEncrypted();
+
+  const s = servers.find((srv) => srv.id === serverId);
+
+  // Unknown id (deleted elsewhere, bad deep link) lands back on the
+  // plugins list once the server query has resolved. Gated on the
+  // servers query alone: it is a fast local read, while tool
+  // discovery can take seconds and has no bearing on whether the
+  // server exists.
+  useEffect(() => {
+    if (!isServersLoading && !s) {
+      if (onClose) onClose();
+      else navigate({ to: "/plugins" });
+    }
+  }, [isServersLoading, s, navigate, onClose]);
+
+  if (!s) {
+    // A deep link or refresh reaches here before the servers query
+    // resolves; mirror the page layout instead of flashing blank.
+    if (isServersLoading) {
+      return (
+        <div className="w-full py-4">
+          <div className="max-w-5xl pb-12">
+            <Skeleton className="h-8 w-28 mb-4" />
+            <Skeleton className="h-64 w-full rounded-xl" />
+          </div>
+        </div>
+      );
+    }
+    // Unknown id; the effect above is navigating back to the list.
+    return null;
+  }
+
+  // Only successful discovery lands in toolsByServer, so an absent
+  // entry means pending or failed, not an empty server.
+  const discoveredTools = toolsByServer[s.id];
+  const tools = discoveredTools ?? [];
+  const feedback = feedbackFor(s);
+
+  const catalogEntry = s.catalogSlug
+    ? catalogQuery.data?.entries.find((e) => e.slug === s.catalogSlug)
+    : undefined;
+  const setupInputs = catalogEntry?.inputs ?? [];
+  // Show the guided setup until every declared field has a saved value.
+  const needsSetup = serverNeedsSetup(s, setupInputs);
+  // A disabled catalog server might still need setup while its catalog is
+  // loading, so keep its controls locked until the fetch settles. Once it
+  // settles (even on error) the toggle works again, so a slow or failing
+  // catalog can't strand an already-configured server.
+  const setupPending = !!s.catalogSlug && catalogQuery.isLoading && !s.enabled;
+  const setupIncomplete = needsSetup || setupPending;
+  const isBuiltIn = s.command === "builtin" && s.catalogSlug != null;
+  const displayName =
+    s.catalogSlug === AZURE_DEVOPS_CATALOG_SLUG
+      ? AZURE_DEVOPS_DISPLAY_NAME
+      : s.name;
+  // Setup rebuilds a map from the stored values before writing it, so
+  // it is only unsafe for a map it will actually touch. An entry with
+  // OAuth-only inputs writes neither.
+  const setupBlockedByUnreadable =
+    (s.headersUnreadable && setupInputs.some((i) => i.kind === "header")) ||
+    (s.envUnreadable && setupInputs.some((i) => i.kind === "env"));
+  // Setup is where a catalog plugin's first credential gets typed, so
+  // it needs the same no-keyring warning the editors carry. Saving an
+  // OAuth server also starts its connect flow, which stores tokens, so
+  // that counts even when the form only asks for a public client id.
+  const setupPersistsSecret =
+    s.oauthEnabled ||
+    setupInputs.some(
+      (i) =>
+        i.kind === "header" ||
+        i.kind === "env" ||
+        i.kind === "oauthClientSecret",
+    );
+
+  const onSetToolConsent = async (
+    toolName: string,
+    consent: McpToolConsent["consent"],
+  ) => {
+    await updateToolConsent(s.id, toolName, consent);
+  };
+
+  const onDelete = async () => {
+    await deleteServer(s.id);
+    if (onClose) onClose();
+    else navigate({ to: "/plugins" });
+  };
+
+  return (
+    <div className="min-w-0" data-testid="plugin-settings">
+      <div>
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
+                <span className="truncate">{displayName}</span>
+                {s.catalogSlug && <CatalogBadge size="md" />}
+                {s.oauthEnabled && (
+                  <span
+                    className={`text-xs font-medium px-2 py-1 rounded-full shrink-0 ${
+                      s.oauthConnected
+                        ? "text-green-600 bg-green-50 dark:bg-green-900/30 dark:text-green-300 border border-green-500/50"
+                        : "text-amber-600 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-500/50"
+                    }`}
+                  >
+                    OAuth:{" "}
+                    {s.oauthConnected
+                      ? t("pages.plugins.connected")
+                      : t("pages.plugins.notConnected")}
+                  </span>
+                )}
+              </h1>
+              <div className="text-xs text-muted-foreground mt-1 truncate">
+                {isBuiltIn ? (
+                  "افزونه داخلی"
+                ) : (
+                  <>
+                    {s.transport === "stdio" ? "محلی" : "شبکه"}
+                    {s.url ? ` · ${s.url}` : ""}
+                    {s.command ? ` · ${s.command}` : ""}
+                    {Array.isArray(s.args) && s.args.length
+                      ? ` · ${s.args.join(" ")}`
+                      : ""}
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {s.oauthEnabled && !s.oauthConnected && !setupIncomplete && (
+                // Only one OAuth flow can run at a time (shared
+                // connect slot), so Connect is blocked while any
+                // server is connecting; the label only spins for this
+                // server's own flow.
+                <Button
+                  variant="default"
+                  onClick={() => onConnect(s.id)}
+                  disabled={connectingServerId !== null}
+                >
+                  {connectingServerId === s.id
+                    ? t("pages.plugins.connecting")
+                    : t("pages.plugins.connect")}
+                </Button>
+              )}
+              {s.oauthEnabled && s.oauthConnected && !setupIncomplete && (
+                <Button
+                  variant="outline"
+                  onClick={() => onDisconnect(s.id)}
+                  disabled={disconnectingServerId === s.id}
+                >
+                  {disconnectingServerId === s.id
+                    ? t("pages.plugins.disconnecting")
+                    : t("pages.plugins.disconnect")}
+                </Button>
+              )}
+              <Switch
+                aria-label={t("pages.plugins.enabledToggle", {
+                  name: displayName,
+                })}
+                checked={!!s.enabled}
+                disabled={setupIncomplete}
+                onCheckedChange={() => toggleEnabled(s.id, !!s.enabled)}
+              />
+              <DeleteConfirmationDialog
+                itemName={displayName}
+                itemType={t("pages.plugins.plugin")}
+                onDelete={onDelete}
+                trigger={
+                  <span className={buttonVariants({ variant: "outline" })}>
+                    {t("pages.plugins.delete")}
+                  </span>
+                }
+              />
+            </div>
+          </div>
+
+          {feedback && !setupIncomplete && (
+            <div className="mt-4">
+              <Alert variant="destructive">
+                <AlertTitle>{FEEDBACK_TITLES[feedback.kind]}</AlertTitle>
+                <AlertDescription className="gap-2">
+                  <span>{feedback.message}</span>
+                  {feedback.kind === "unauthorized" && (
+                    <Button
+                      size="sm"
+                      onClick={() => onEnableOAuthAndRetry(s.id)}
+                      disabled={isUpdatingServer || connectingServerId !== null}
+                    >
+                      {t("pages.plugins.enableOAuthRetry")}
+                    </Button>
+                  )}
+                  {feedback.kind === "discovery_failed" && (
+                    <Button
+                      size="sm"
+                      onClick={() => onDisableOAuthAndRetry(s.id)}
+                      disabled={isUpdatingServer || connectingServerId !== null}
+                    >
+                      {t("pages.plugins.disableOAuthRetry")}
+                    </Button>
+                  )}
+                </AlertDescription>
+              </Alert>
+            </div>
+          )}
+
+          {/* Setup builds its update from the stored maps, which read
+              as empty while a secret can't be decrypted. Saving would
+              drop every value the entry doesn't declare, so show the
+              notice instead of the form. */}
+          {needsSetup && setupBlockedByUnreadable && (
+            <UnreadableSecretsNotice />
+          )}
+
+          {needsSetup &&
+            !setupBlockedByUnreadable &&
+            setupPersistsSecret &&
+            oauthStorageEncrypted === false && <OauthPlaintextStorageAlert />}
+
+          {needsSetup && !setupBlockedByUnreadable && (
+            // Keyed by server so switching between two setup-needing
+            // servers starts each from its own blank fields, never
+            // carrying one server's typed credentials into another.
+            <PluginSetupSection
+              key={s.id}
+              server={s}
+              inputs={setupInputs}
+              isSaving={isUpdatingServer}
+              onSave={async (update) => {
+                await updateServer(update);
+                // An OAuth server goes straight into its connect flow
+                // after setup, like the one-click add; key-based servers
+                // just enable and discover.
+                if (s.oauthEnabled) void onConnect(s.id);
+              }}
+            />
+          )}
+
+          {setupPending && (
+            <div className="mt-4 text-sm text-muted-foreground">
+              {t("pages.plugins.loadingSetup")}
+            </div>
+          )}
+
+          {!setupIncomplete && s.transport === "stdio" && (
+            <div className="mt-6">
+              <div className="text-sm font-medium mb-2">
+                {t("pages.plugins.environmentVariables")}
+              </div>
+              {oauthStorageEncrypted === false && (
+                <OauthPlaintextStorageAlert />
+              )}
+              {s.envUnreadable && <UnreadableSecretsNotice />}
+              <KeyValueEditor
+                id={s.id}
+                json={s.envJson}
+                disabled={!s.enabled || s.envUnreadable}
+                isSaving={isUpdatingServer}
+                onSave={async (pairs) => {
+                  await updateServer({
+                    id: s.id,
+                    envJson: arrayToJsonObject(pairs),
+                  });
+                }}
+              />
+            </div>
+          )}
+          {!setupIncomplete && s.transport === "http" && (
+            <div className="mt-6">
+              <div className="text-sm font-medium mb-2">
+                {t("pages.plugins.headers")}
+              </div>
+              {oauthStorageEncrypted === false && (
+                <OauthPlaintextStorageAlert />
+              )}
+              {s.headersUnreadable && <UnreadableSecretsNotice />}
+              <KeyValueEditor
+                id={s.id}
+                json={s.headersJson}
+                disabled={!s.enabled || s.headersUnreadable}
+                isSaving={isUpdatingServer}
+                itemLabel="Header"
+                onSave={async (pairs) => {
+                  await updateServer({
+                    id: s.id,
+                    headersJson: arrayToJsonObject(pairs),
+                  });
+                }}
+              />
+            </div>
+          )}
+
+          <div className="mt-6">
+            <div className="text-sm font-medium mb-2">
+              {t("pages.plugins.tools")}
+            </div>
+            <div className="space-y-2">
+              {tools.map((tool) => (
+                <div key={tool.name} className="border rounded p-2">
+                  <div className="flex items-center gap-4">
+                    <div className="font-mono text-sm truncate">
+                      {tool.name}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={consentsMap[`${s.id}:${tool.name}`] || "ask"}
+                        onValueChange={(v) => {
+                          // The mutation already shows an error toast.
+                          onSetToolConsent(
+                            tool.name,
+                            v as McpToolConsent["consent"],
+                          ).catch(() => {});
+                        }}
+                      >
+                        <SelectTrigger className="w-[140px] h-8">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ask">
+                            {t("pages.plugins.ask")}
+                          </SelectItem>
+                          <SelectItem value="always">
+                            {t("pages.plugins.alwaysAllow")}
+                          </SelectItem>
+                          <SelectItem value="denied">
+                            {t("pages.plugins.deny")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  {tool.description && (
+                    <div className="mt-1 text-xs max-w-[500px] text-muted-foreground truncate">
+                      {tool.description}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {tools.length === 0 && (
+                <div className="text-xs text-muted-foreground">
+                  {discoveredTools
+                    ? t("pages.plugins.noTools")
+                    : statusByServer[s.id] === "unauthorized"
+                      ? t("pages.plugins.toolsAfterConnect")
+                      : statusByServer[s.id] === "error"
+                        ? t("pages.plugins.toolDiscoveryFailed")
+                        : t("pages.plugins.discoveringTools")}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

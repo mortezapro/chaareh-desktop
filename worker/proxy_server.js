@@ -1,0 +1,638 @@
+/**
+ * proxy.js – zero-dependency worker-based HTTP/WS forwarder
+ */
+
+const { parentPort, workerData } = require("worker_threads");
+
+const http = require("http");
+const https = require("https");
+
+const { URL } = require("url");
+const fs = require("fs");
+const path = require("path");
+
+/* ──────────────────────────── worker code ─────────────────────────────── */
+const LISTEN_HOST = "localhost";
+const LISTEN_PORT = workerData.port;
+let rememberedOrigin = null; // e.g. "http://localhost:5173"
+let rememberedBaseUrl = null;
+const fixedHeaders = workerData?.fixedHeaders || {};
+const authBootstrapToken = workerData?.authBootstrapToken;
+
+/* ---------- pre-configure rememberedOrigin from workerData ------- */
+{
+  const fixed = workerData?.targetOrigin;
+  if (fixed) {
+    try {
+      rememberedBaseUrl = new URL(fixed);
+      rememberedOrigin = rememberedBaseUrl.origin;
+      parentPort?.postMessage(
+        `[proxy-worker] fixed upstream origin: ${rememberedOrigin}`,
+      );
+    } catch {
+      throw new Error(
+        `Invalid target origin "${fixed}". Must be absolute http/https URL.`,
+      );
+    }
+  }
+}
+
+/* ---------- optional resources for HTML injection ---------------------- */
+
+let stacktraceJsContent = null;
+let charehShimContent = null;
+let charehComponentSelectorClientContent = null;
+let charehRecorderClientContent = null;
+let charehAuthBootstrapContent = null;
+let charehScreenshotClientContent = null;
+let htmlToImageContent = null;
+let charehVisualEditorClientContent = null;
+let charehLogsContent = null;
+
+try {
+  const htmlToImagePath = path.join(
+    __dirname,
+    "..",
+    "node_modules",
+    "html-to-image",
+    "dist",
+    "html-to-image.js",
+  );
+  htmlToImageContent = fs.readFileSync(htmlToImagePath, "utf-8");
+  parentPort?.postMessage(
+    `[proxy-worker] html-to-image.js loaded from: ${htmlToImagePath}`,
+  );
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read html-to-image.js: ${error.message}`,
+  );
+}
+
+try {
+  const stackTraceLibPath = path.join(
+    __dirname,
+    "..",
+    "node_modules",
+    "stacktrace-js",
+    "dist",
+    "stacktrace.min.js",
+  );
+  stacktraceJsContent = fs.readFileSync(stackTraceLibPath, "utf-8");
+  parentPort?.postMessage("[proxy-worker] stacktrace.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read stacktrace.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehShimPath = path.join(__dirname, "chareh-shim.js");
+  charehShimContent = fs.readFileSync(charehShimPath, "utf-8");
+  parentPort?.postMessage("[proxy-worker] chareh-shim.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-shim.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehComponentSelectorClientPath = path.join(
+    __dirname,
+    "chareh-component-selector-client.js",
+  );
+  charehComponentSelectorClientContent = fs.readFileSync(
+    charehComponentSelectorClientPath,
+    "utf-8",
+  );
+  parentPort?.postMessage(
+    "[proxy-worker] chareh-component-selector-client.js loaded.",
+  );
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-component-selector-client.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehRecorderClientPath = path.join(
+    __dirname,
+    "chareh-recorder-client.js",
+  );
+  charehRecorderClientContent = fs.readFileSync(
+    charehRecorderClientPath,
+    "utf-8",
+  );
+  parentPort?.postMessage("[proxy-worker] chareh-recorder-client.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-recorder-client.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehAuthBootstrapPath = path.join(
+    __dirname,
+    "chareh-auth-bootstrap.js",
+  );
+  charehAuthBootstrapContent = fs.readFileSync(
+    charehAuthBootstrapPath,
+    "utf-8",
+  );
+  parentPort?.postMessage("[proxy-worker] chareh-auth-bootstrap.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-auth-bootstrap.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehScreenshotClientPath = path.join(
+    __dirname,
+    "chareh-screenshot-client.js",
+  );
+  charehScreenshotClientContent = fs.readFileSync(
+    charehScreenshotClientPath,
+    "utf-8",
+  );
+  parentPort?.postMessage("[proxy-worker] chareh-screenshot-client.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-screenshot-client.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehVisualEditorClientPath = path.join(
+    __dirname,
+    "chareh-visual-editor-client.js",
+  );
+  charehVisualEditorClientContent = fs.readFileSync(
+    charehVisualEditorClientPath,
+    "utf-8",
+  );
+  parentPort?.postMessage(
+    "[proxy-worker] chareh-visual-editor-client.js loaded.",
+  );
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-visual-editor-client.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehLogsPath = path.join(__dirname, "chareh_logs.js");
+  charehLogsContent = fs.readFileSync(charehLogsPath, "utf-8");
+  parentPort?.postMessage("[proxy-worker] chareh_logs.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh_logs.js: ${error.message}`,
+  );
+}
+
+// Load Service Worker files
+let charehSwContent = null;
+let charehSwRegisterContent = null;
+
+try {
+  const charehSwPath = path.join(__dirname, "chareh-sw.js");
+  charehSwContent = fs.readFileSync(charehSwPath, "utf-8");
+  parentPort?.postMessage("[proxy-worker] chareh-sw.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-sw.js: ${error.message}`,
+  );
+}
+
+try {
+  const charehSwRegisterPath = path.join(__dirname, "chareh-sw-register.js");
+  charehSwRegisterContent = fs.readFileSync(charehSwRegisterPath, "utf-8");
+  parentPort?.postMessage("[proxy-worker] chareh-sw-register.js loaded.");
+} catch (error) {
+  parentPort?.postMessage(
+    `[proxy-worker] Failed to read chareh-sw-register.js: ${error.message}`,
+  );
+}
+
+/* ---------------------- helper: need to inject? ------------------------ */
+function needsInjection(pathname) {
+  // Inject for routes without a file extension (e.g., "/foo", "/foo/bar", "/")
+  const ext = path.extname(pathname).toLowerCase();
+  return ext === "" || ext === ".html";
+}
+
+function injectHTML(buf) {
+  let txt = buf.toString("utf8");
+  // These are strings that were used since the first version of the چاره shim.
+  // If the چاره shim is used from legacy apps which came pre-baked with the shim
+  // as a vite plugin, then do not inject the shim twice to avoid weird behaviors.
+  const legacyAppWithShim =
+    txt.includes("window-error") && txt.includes("unhandled-rejection");
+
+  const scripts = [];
+  // Both injected bridges read the same per-proxy capability before any app
+  // script runs. Escape at the HTML boundary even though today's token is a
+  // UUID so a future token-source change cannot create an attribute injection.
+  const escapedProxyToken = String(authBootstrapToken || "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  if (!legacyAppWithShim) {
+    if (stacktraceJsContent) {
+      scripts.push(`<script>${stacktraceJsContent}</script>`);
+    } else {
+      scripts.push(
+        '<script>console.warn("[proxy-worker] stacktrace.js was not injected.");</script>',
+      );
+    }
+
+    if (charehShimContent) {
+      scripts.push(`<script>${charehShimContent}</script>`);
+    } else {
+      scripts.push(
+        '<script>console.warn("[proxy-worker] چاره shim was not injected.");</script>',
+      );
+    }
+  }
+  if (charehComponentSelectorClientContent) {
+    scripts.push(`<script>${charehComponentSelectorClientContent}</script>`);
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] چاره component selector client was not injected.");</script>',
+    );
+  }
+  if (charehRecorderClientContent) {
+    scripts.push(
+      `<script data-chareh-recorder-token="${escapedProxyToken}">${charehRecorderClientContent}</script>`,
+    );
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] چاره recorder client was not injected.");</script>',
+    );
+  }
+  if (charehAuthBootstrapContent) {
+    scripts.push(
+      `<script data-chareh-auth-token="${escapedProxyToken}">${charehAuthBootstrapContent}</script>`,
+    );
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] چاره auth bootstrap was not injected.");</script>',
+    );
+  }
+  if (htmlToImageContent) {
+    scripts.push(`<script>${htmlToImageContent}</script>`);
+    parentPort?.postMessage(
+      "[proxy-worker] html-to-image script injected into HTML.",
+    );
+  } else {
+    scripts.push(
+      '<script>console.error("[proxy-worker] html-to-image was not injected - library not loaded.");</script>',
+    );
+    parentPort?.postMessage(
+      "[proxy-worker] WARNING: html-to-image not injected!",
+    );
+  }
+  if (charehScreenshotClientContent) {
+    scripts.push(`<script>${charehScreenshotClientContent}</script>`);
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] چاره screenshot client was not injected.");</script>',
+    );
+  }
+  if (charehVisualEditorClientContent) {
+    scripts.push(`<script>${charehVisualEditorClientContent}</script>`);
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] چاره visual editor client was not injected.");</script>',
+    );
+  }
+  if (charehLogsContent) {
+    scripts.push(`<script>${charehLogsContent}</script>`);
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] chareh_logs.js was not injected.");</script>',
+    );
+  }
+  if (charehSwRegisterContent) {
+    scripts.push(`<script>${charehSwRegisterContent}</script>`);
+  } else {
+    scripts.push(
+      '<script>console.warn("[proxy-worker] chareh-sw-register.js was not injected.");</script>',
+    );
+  }
+  const allScripts = scripts.join("\n");
+
+  const headRegex = /<head[^>]*>/i;
+  if (headRegex.test(txt)) {
+    txt = txt.replace(headRegex, `$&\n${allScripts}`);
+  } else {
+    txt = allScripts + "\n" + txt;
+    parentPort?.postMessage(
+      "[proxy-worker] Warning: <head> tag not found – scripts prepended.",
+    );
+  }
+  return Buffer.from(txt, "utf8");
+}
+
+/* ---------------- helper: build upstream URL from request -------------- */
+function buildTargetURL(clientReq) {
+  if (!rememberedOrigin || !rememberedBaseUrl)
+    throw new Error("No upstream configured.");
+
+  const incomingUrl = new URL(clientReq.url, rememberedOrigin);
+  const basePath = rememberedBaseUrl.pathname.replace(/\/$/, "");
+  let incomingPath = incomingUrl.pathname;
+
+  if (
+    basePath &&
+    (incomingPath === basePath || incomingPath.startsWith(`${basePath}/`))
+  ) {
+    incomingPath = incomingPath.slice(basePath.length) || "/";
+  }
+
+  const targetPath =
+    incomingPath === "/"
+      ? rememberedBaseUrl.pathname
+      : `${basePath}${incomingPath}`;
+
+  return new URL(
+    `${targetPath}${incomingUrl.search}`,
+    rememberedBaseUrl.origin,
+  );
+}
+
+/* ----------------------------------------------------------------------- */
+/* Cookie rewriting for the embedded preview iframe                        */
+/*                                                                         */
+/* In a packaged build the چاره shell loads from file://, a cross-site     */
+/* top-level ancestor to the http://localhost preview. That makes the      */
+/* request's "site for cookies" cross-site, so the browser withholds       */
+/* default Lax/Strict cookies and auth sessions fail to stick. (Dev mode   */
+/* hides this: the shell runs on http://localhost, same-site with the      */
+/* preview.)                                                               */
+/*                                                                         */
+/* Fix: rewrite every forwarded Set-Cookie to                              */
+/* `SameSite=None; Secure` so it's sent inside the iframe.                 */
+/* (Secure is required by SameSite=None and honored over localhost.)       */
+/* ----------------------------------------------------------------------- */
+function rewriteCookieForIframe(cookieStr) {
+  if (!cookieStr || typeof cookieStr !== "string") return cookieStr;
+  // filter(Boolean) drops empty segments from leading/trailing/double semicolons
+  // so we never emit a malformed header like "...; ; Secure".
+  const parts = cookieStr
+    .split(";")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return cookieStr;
+  const nameValue = parts[0];
+  // Drop any existing SameSite / Secure / Partitioned attributes so ours win.
+  const attrs = parts.slice(1).filter((p) => {
+    const lower = p.toLowerCase();
+    return (
+      !lower.startsWith("samesite") &&
+      lower !== "secure" &&
+      lower !== "partitioned"
+    );
+  });
+  attrs.push("Secure", "SameSite=None");
+  return [nameValue, ...attrs].join("; ");
+}
+
+/* Rewrites the Set-Cookie header (an array in Node) in place on `headers`. */
+function rewriteSetCookieHeaders(headers) {
+  const sc = headers["set-cookie"];
+  if (!sc) return headers;
+  const list = Array.isArray(sc) ? sc : [sc];
+  headers["set-cookie"] = list.map(rewriteCookieForIframe);
+  return headers;
+}
+
+const PROXY_FRAME_ANCESTORS_CSP =
+  "frame-ancestors 'self' file: http://localhost:* http://127.0.0.1:* http://[::1]:*";
+
+function appendHeader(headers, name, value) {
+  const lowerName = name.toLowerCase();
+  const existingName =
+    Object.keys(headers).find((key) => key.toLowerCase() === lowerName) ??
+    lowerName;
+  const existing = headers[existingName];
+
+  if (existing === undefined) {
+    headers[existingName] = value;
+  } else if (Array.isArray(existing)) {
+    headers[existingName] = [...existing, value];
+  } else {
+    headers[existingName] = [existing, value];
+  }
+
+  return headers;
+}
+
+function applyProxyFrameAncestorsCsp(headers) {
+  // Separate CSP header means app-supplied policies keep enforcing unchanged.
+  return appendHeader(
+    headers,
+    "content-security-policy",
+    PROXY_FRAME_ANCESTORS_CSP,
+  );
+}
+
+/* ----------------------------------------------------------------------- */
+/* 1. Plain HTTP request / response                                        */
+/* ----------------------------------------------------------------------- */
+
+const server = http.createServer((clientReq, clientRes) => {
+  // Special handling for Service Worker file
+  if (clientReq.url === "/chareh-sw.js") {
+    if (charehSwContent) {
+      clientRes.writeHead(200, {
+        "content-type": "application/javascript",
+        "service-worker-allowed": "/",
+        "cache-control": "no-cache",
+      });
+      clientRes.end(charehSwContent);
+      return;
+    } else {
+      clientRes.writeHead(404, { "content-type": "text/plain" });
+      clientRes.end("Service Worker file not found");
+      return;
+    }
+  }
+
+  let target;
+  try {
+    target = buildTargetURL(clientReq);
+  } catch (err) {
+    clientRes.writeHead(400, { "content-type": "text/plain" });
+    return void clientRes.end("Bad request: " + err.message);
+  }
+
+  const isTLS = target.protocol === "https:";
+  const lib = isTLS ? https : http;
+
+  /* Copy request headers but rewrite Host / Origin / Referer */
+  const headers = { ...clientReq.headers, host: target.host, ...fixedHeaders };
+  if (headers.origin) headers.origin = target.origin;
+  if (headers.referer) {
+    try {
+      const ref = new URL(headers.referer);
+      headers.referer = target.origin + ref.pathname + ref.search;
+    } catch {
+      delete headers.referer;
+    }
+  }
+  if (needsInjection(target.pathname)) {
+    // Request uncompressed content from upstream
+    delete headers["accept-encoding"];
+    // Avoid getting cached resources.
+    delete headers["if-none-match"];
+  }
+
+  const upOpts = {
+    protocol: target.protocol,
+    hostname: target.hostname,
+    port: target.port || (isTLS ? 443 : 80),
+    path: target.pathname + target.search,
+    method: clientReq.method,
+    headers,
+  };
+
+  const upReq = lib.request(upOpts, (upRes) => {
+    const wantsInjection = needsInjection(target.pathname);
+    // Only inject when upstream indicates HTML content
+    const contentTypeHeader = upRes.headers["content-type"];
+    const contentType = Array.isArray(contentTypeHeader)
+      ? contentTypeHeader[0]
+      : contentTypeHeader || "";
+    const isHtml =
+      typeof contentType === "string" &&
+      contentType.toLowerCase().includes("text/html");
+    const inject = wantsInjection && isHtml;
+
+    if (!inject) {
+      rewriteSetCookieHeaders(upRes.headers);
+      applyProxyFrameAncestorsCsp(upRes.headers);
+      clientRes.writeHead(upRes.statusCode, upRes.headers);
+      return void upRes.pipe(clientRes);
+    }
+
+    const chunks = [];
+    upRes.on("data", (c) => chunks.push(c));
+    upRes.on("end", () => {
+      try {
+        const merged = Buffer.concat(chunks);
+        const patched = injectHTML(merged);
+
+        const hdrs = {
+          ...upRes.headers,
+          "content-length": Buffer.byteLength(patched),
+        };
+        // If we injected content, it's no longer encoded in the original way
+        delete hdrs["content-encoding"];
+        // Also, remove ETag as content has changed
+        delete hdrs["etag"];
+        // Never cache an injected document. The scripts above are stamped with
+        // this proxy instance's capability token, and a restart mints a new one
+        // — so a cached copy carries a token the proxy no longer honors, and
+        // recorder control and `chareh-auth-login` messages sent with it are
+        // rejected with nothing on screen explaining why. `last-modified` and
+        // `expires` go too: left behind they still permit heuristic freshness
+        // and conditional revalidation into the same stale document.
+        delete hdrs["last-modified"];
+        delete hdrs["expires"];
+        hdrs["cache-control"] = "no-store, must-revalidate";
+        rewriteSetCookieHeaders(hdrs);
+        applyProxyFrameAncestorsCsp(hdrs);
+
+        clientRes.writeHead(upRes.statusCode, hdrs);
+        clientRes.end(patched);
+      } catch (e) {
+        clientRes.writeHead(500, { "content-type": "text/plain" });
+        clientRes.end("Injection failed: " + e.message);
+      }
+    });
+  });
+
+  clientReq.pipe(upReq);
+  upReq.on("error", (e) => {
+    clientRes.writeHead(502, { "content-type": "text/plain" });
+    clientRes.end("Upstream error: " + e.message);
+  });
+});
+
+/* ----------------------------------------------------------------------- */
+/* 2. WebSocket / generic Upgrade tunnelling                               */
+/* ----------------------------------------------------------------------- */
+
+server.on("upgrade", (req, socket, _head) => {
+  let target;
+  try {
+    target = buildTargetURL(req);
+  } catch (err) {
+    socket.write("HTTP/1.1 400 Bad Request\r\n\r\n" + err.message);
+    return socket.destroy();
+  }
+
+  const isTLS = target.protocol === "https:";
+  const headers = { ...req.headers, host: target.host, ...fixedHeaders };
+  if (headers.origin) headers.origin = target.origin;
+
+  const upReq = (isTLS ? https : http).request({
+    protocol: target.protocol,
+    hostname: target.hostname,
+    port: target.port || (isTLS ? 443 : 80),
+    path: target.pathname + target.search,
+    method: "GET",
+    headers,
+  });
+
+  upReq.on("upgrade", (upRes, upSocket, upHead) => {
+    socket.write(
+      "HTTP/1.1 101 Switching Protocols\r\n" +
+        Object.entries(upRes.headers)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\r\n") +
+        "\r\n\r\n",
+    );
+    if (upHead && upHead.length) socket.write(upHead);
+
+    upSocket.pipe(socket).pipe(upSocket);
+  });
+
+  upReq.on("error", () => socket.destroy());
+  upReq.end();
+});
+
+/* ----------------------------------------------------------------------- */
+
+// Prefer the deterministic port (LISTEN_PORT). If it is already in use, scan
+// the fallback band upward instead of evicting whatever already holds the port.
+const FALLBACK_PORT_START = workerData?.fallbackPortStart || LISTEN_PORT + 1;
+const MAX_PORT_ATTEMPTS = workerData?.maxPortAttempts || 50;
+
+function listenWithFallback(port, nextFallback, attemptsLeft) {
+  function onError(err) {
+    if (err && err.code === "EADDRINUSE" && attemptsLeft > 1) {
+      parentPort?.postMessage(
+        `[proxy-worker] port ${port} in use, trying ${nextFallback}`,
+      );
+      listenWithFallback(nextFallback, nextFallback + 1, attemptsLeft - 1);
+      return;
+    }
+    parentPort?.postMessage(
+      `proxy-server-error code=${err?.code || "UNKNOWN"} base=${LISTEN_PORT} lastTried=${port}`,
+    );
+  }
+
+  server.once("error", onError);
+  server.listen(port, LISTEN_HOST, () => {
+    server.removeListener("error", onError);
+    const boundPort = server.address()?.port ?? port;
+    parentPort?.postMessage(
+      `proxy-server-start url=http://${LISTEN_HOST}:${boundPort}`,
+    );
+  });
+}
+
+listenWithFallback(LISTEN_PORT, FALLBACK_PORT_START, MAX_PORT_ATTEMPTS);

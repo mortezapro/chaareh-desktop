@@ -1,0 +1,8 @@
+- button "بازگردانی به این نقطه"
+- paragraph: "[dump]"
+- 'button "Expand image: logo.png"'
+- text: پاسخ
+- paragraph: "[[chareh-dump-path=*]]"
+- button "کپی"
+- button "واگرد"
+- button "تلاش دوباره"

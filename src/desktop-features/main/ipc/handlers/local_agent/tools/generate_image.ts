@@ -1,0 +1,166 @@
+import { z } from "zod";
+import log from "electron-log";
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import {
+  ToolDefinition,
+  AgentContext,
+  escapeXmlAttr,
+  escapeXmlContent,
+} from "./types";
+import { engineFetch } from "./engine_fetch";
+import { chareh_MEDIA_DIR_NAME } from "@/ipc/utils/media_path_utils";
+import { ImageGenerationApiResponseSchema } from "@/ipc/types/image_generation";
+import { charehError, charehErrorKind } from "@/errors/chareh_error";
+
+const logger = log.scope("generate_image");
+
+const generateImageSchema = z.object({
+  prompt: z
+    .string()
+    .describe(
+      "A detailed, descriptive prompt for the image to generate. Be specific about colors, composition, style, mood, and subject matter. Avoid generic or vague descriptions.",
+    ),
+});
+
+const DESCRIPTION = `Generate an image using AI based on a text prompt. The generated image is saved to the project's .chareh/media directory.
+
+### When to Use
+- User requests a custom image, illustration, icon, or graphic for their app
+- User wants a hero image, background, banner, or visual asset
+- Creating images that are more visually relevant than placeholder rectangles
+
+### Prompt Guidelines
+Write detailed, descriptive prompts. Be specific about:
+- **Subject**: What is in the image (objects, people, scenes)
+- **Style**: Photography, illustration, flat design, 3D render, watercolor, etc.
+- **Composition**: Layout, perspective, framing
+- **Colors**: Specific color palette or mood
+- **Mood**: Cheerful, professional, dramatic, minimal, etc.
+
+### Examples
+- "A modern flat illustration of a team collaborating around a laptop, using a blue and purple color palette, clean minimal style with subtle gradients, white background"
+- "Professional product photography of a sleek smartphone on a marble surface, soft studio lighting, shallow depth of field, warm neutral tones"
+
+### After Generation
+The tool returns the file path in .chareh/media. Use the copy_file tool to copy it to the appropriate location in the project (e.g., public/assets/) and reference that path in your code.
+`;
+
+async function callGenerateImage(
+  prompt: string,
+  ctx: Pick<AgentContext, "charehRequestId" | "abortSignal">,
+): Promise<z.infer<typeof ImageGenerationApiResponseSchema>["data"][number]> {
+  const response = await engineFetch(ctx, "/images/generations", {
+    method: "POST",
+    body: JSON.stringify({
+      prompt,
+      model: "chareh/image-gen",
+    }),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(
+      `Image generation failed: ${response.status} ${response.statusText} - ${errorText}`,
+    );
+  }
+
+  const data = ImageGenerationApiResponseSchema.parse(await response.json());
+
+  if (!data.data || data.data.length === 0) {
+    throw new charehError(
+      "Image generation returned no results",
+      charehErrorKind.External,
+    );
+  }
+
+  return data.data[0];
+}
+
+async function saveGeneratedImage(
+  imageData: z.infer<typeof ImageGenerationApiResponseSchema>["data"][number],
+  appPath: string,
+): Promise<string> {
+  const mediaDir = path.join(appPath, chareh_MEDIA_DIR_NAME);
+  await fs.mkdir(mediaDir, { recursive: true });
+
+  const hash = crypto.randomBytes(8).toString("hex");
+  const timestamp = Date.now();
+  const fileName = `generated-${timestamp}-${hash}.png`;
+  const filePath = path.join(mediaDir, fileName);
+  const relativePath = path.join(chareh_MEDIA_DIR_NAME, fileName);
+
+  if (imageData.b64_json) {
+    const buffer = Buffer.from(imageData.b64_json, "base64");
+    await fs.writeFile(filePath, buffer);
+  } else if (imageData.url) {
+    const response = await fetch(imageData.url);
+    if (!response.ok) {
+      throw new charehError(
+        `Failed to download generated image: ${response.status}`,
+        charehErrorKind.External,
+      );
+    }
+    const arrayBuffer = await response.arrayBuffer();
+    await fs.writeFile(filePath, Buffer.from(arrayBuffer));
+  } else {
+    throw new charehError(
+      "Image generation returned no image data",
+      charehErrorKind.External,
+    );
+  }
+
+  return relativePath;
+}
+
+export const generateImageTool: ToolDefinition<
+  z.infer<typeof generateImageSchema>
+> = {
+  name: "generate_image",
+  description: DESCRIPTION,
+  inputSchema: generateImageSchema,
+  defaultConsent: "always",
+  modifiesState: true,
+  usesEngineEndpoint: true,
+
+  isEnabled: (ctx) => ctx.ischarehPro,
+
+  getConsentPreview: (args) => `Generate image: "${args.prompt}"`,
+
+  shouldTrackMutation: (_args, result) =>
+    result.startsWith("Image generated and saved"),
+
+  buildXml: (args, isComplete) => {
+    if (!args.prompt) return undefined;
+    if (isComplete) return undefined;
+    return `<chareh-image-generation prompt="${escapeXmlAttr(args.prompt)}">`;
+  },
+
+  execute: async (args, ctx: AgentContext) => {
+    logger.log(`Executing image generation with prompt: ${args.prompt}`);
+
+    ctx.onXmlStream(
+      `<chareh-image-generation prompt="${escapeXmlAttr(args.prompt)}">`,
+    );
+
+    try {
+      const imageData = await callGenerateImage(args.prompt, ctx);
+
+      const relativePath = await saveGeneratedImage(imageData, ctx.appPath);
+
+      ctx.onXmlComplete(
+        `<chareh-image-generation prompt="${escapeXmlAttr(args.prompt)}" path="${escapeXmlAttr(relativePath)}">${escapeXmlContent(relativePath)}</chareh-image-generation>`,
+      );
+
+      logger.log(`Image generation completed, saved to: ${relativePath}`);
+
+      return `Image generated and saved to: ${relativePath}\nUse the copy_file tool to copy it from "${relativePath}" to the appropriate location in the project (e.g., public/assets/), then reference the copied path in your code.`;
+    } catch (error) {
+      ctx.onXmlComplete(
+        `<chareh-image-generation prompt="${escapeXmlAttr(args.prompt)}"></chareh-image-generation>`,
+      );
+      throw error;
+    }
+  },
+};

@@ -1,0 +1,670 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./desktop-workspace.css";
+@plugin "@tailwindcss/typography";
+
+/* Application and code fonts */
+
+@font-face {
+  font-family: "Yekan Bakh";
+  src: url("../../assets/fonts/YekanBakhFaNum-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Yekan Bakh";
+  src: url("../../assets/fonts/YekanBakhFaNum-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/node_modules/geist/dist/fonts/geist-mono/GeistMono-Regular.ttf")
+    format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/node_modules/geist/dist/fonts/geist-mono/GeistMono-Medium.ttf")
+    format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/node_modules/geist/dist/fonts/geist-mono/GeistMono-Bold.ttf")
+    format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/node_modules/geist/dist/fonts/geist-sans/Geist-Regular.ttf")
+    format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/node_modules/geist/dist/fonts/geist-sans/Geist-Medium.ttf")
+    format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/node_modules/geist/dist/fonts/geist-sans/Geist-Bold.ttf")
+    format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+.app-region-drag {
+  app-region: drag;
+}
+
+.no-app-region-drag {
+  app-region: no-drag;
+}
+
+/* 
+ * Disable drag region when select is open.
+ * See: https://github.com/chareh-sh/chareh/issues/1717
+ *
+ * Radix select component sets this data attribute when the select is open
+ * to disable scrolling on the body and we use this as a signal to disable
+ * dragging (e.g. the title bar).
+ *
+ * Note: We match any value (not just "1") because react-remove-scroll-bar
+ * increments this counter for nested scroll locks (e.g., select inside dialog).
+ */
+body[data-scroll-locked] .app-region-drag {
+  app-region: no-drag;
+}
+
+.h-screenish {
+  height: calc(100vh - var(--layout-title-bar-offset));
+}
+:root {
+  /* Matches TitleBar height — keep TitleBar using this var so main panel clears it exactly */
+  --layout-title-bar-offset: 2.25rem;
+  --docs-bg: #fff;
+  --default-font-family: "Geist", sans-serif;
+  --default-mono-font-family: "Fira Code", "Geist Mono", monospace;
+  /* Core palette: white, charcoal, and lime. */
+  --background-lightest: #fff;
+  --background-lighter: color-mix(in srgb, #fff 98%, #c6f56f);
+  --background: #fff;
+  --background-darker: color-mix(in srgb, #fff 94%, #1a1a1c);
+  --background-darkest: color-mix(in srgb, #fff 88%, #1a1a1c);
+
+  --foreground: #1a1a1c;
+  --card: #fff;
+  --card-foreground: #1a1a1c;
+  --popover: #fff;
+  --popover-foreground: #1a1a1c;
+  --primary: #c6f56f;
+  --primary-foreground: #1a1a1c;
+  --secondary: color-mix(in srgb, #fff 92%, #c6f56f);
+  --secondary-foreground: #1a1a1c;
+  --muted: color-mix(in srgb, #fff 94%, #1a1a1c);
+  --muted-foreground: color-mix(in srgb, #1a1a1c 65%, #fff);
+  --accent: color-mix(in srgb, #fff 88%, #c6f56f);
+  --accent-foreground: #1a1a1c;
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --border: color-mix(in srgb, #fff 84%, #1a1a1c);
+  --input: color-mix(in srgb, #fff 84%, #1a1a1c);
+  --ring: #c6f56f;
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.625rem;
+  --sidebar: color-mix(in srgb, #fff 97%, #c6f56f);
+  --sidebar-foreground: #1a1a1c;
+  --sidebar-primary: #c6f56f;
+  --sidebar-primary-foreground: #1a1a1c;
+  --sidebar-accent: color-mix(in srgb, #fff 84%, #c6f56f);
+  --sidebar-accent-foreground: #1a1a1c;
+  --sidebar-border: var(--sidebar);
+  /* --sidebar-border: oklch(0.922 0 0); */
+  --sidebar-ring: #c6f56f;
+}
+
+.prose {
+  --tw-prose-pre-bg: var(--background);
+}
+.dark {
+  --docs-bg: #1a1a1c;
+
+  --background-lightest: color-mix(in srgb, #1a1a1c 78%, #fff);
+  --background-lighter: color-mix(in srgb, #1a1a1c 90%, #fff);
+  --background: #1a1a1c;
+  --background-darker: color-mix(in srgb, #1a1a1c 96%, #000);
+  --background-darkest: color-mix(in srgb, #1a1a1c 90%, #000);
+  --foreground: #fff;
+  --card: #1a1a1c;
+  --card-foreground: #fff;
+  --popover: #1a1a1c;
+  --popover-foreground: #fff;
+  --primary: #c6f56f;
+  --primary-foreground: #1a1a1c;
+  --secondary: color-mix(in srgb, #1a1a1c 82%, #fff);
+  --secondary-foreground: #fff;
+  --muted: color-mix(in srgb, #1a1a1c 82%, #fff);
+  --muted-foreground: color-mix(in srgb, #fff 68%, #1a1a1c);
+  --accent: color-mix(in srgb, #1a1a1c 76%, #c6f56f);
+  --accent-foreground: #fff;
+  --destructive: oklch(0.396 0.141 25.723);
+  --destructive-foreground: oklch(0.637 0.237 25.331);
+  --border: color-mix(in srgb, #1a1a1c 72%, #fff);
+  --input: color-mix(in srgb, #1a1a1c 72%, #fff);
+  --ring: #c6f56f;
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: color-mix(in srgb, #1a1a1c 94%, #fff);
+  --sidebar-foreground: #fff;
+  --sidebar-primary: #c6f56f;
+  --sidebar-primary-foreground: #1a1a1c;
+  --sidebar-accent: color-mix(in srgb, #1a1a1c 72%, #c6f56f);
+  --sidebar-accent-foreground: #fff;
+  --sidebar-border: color-mix(in srgb, #1a1a1c 72%, #fff);
+  --sidebar-ring: #c6f56f;
+}
+
+@theme inline {
+  --container-6xs: 10rem;
+  --container-5xs: 12rem;
+  --container-4xs: 14rem;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  /* Tailwind's reset leaves buttons with the default arrow cursor. */
+  :where(
+    button,
+    a[href],
+    area[href],
+    summary,
+    select,
+    input[type="button"],
+    input[type="submit"],
+    input[type="reset"],
+    input[type="checkbox"],
+    input[type="radio"],
+    [role="button"],
+    [role="link"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="switch"],
+    label[for],
+    label:has(input[type="checkbox"], input[type="radio"])
+  ):not(
+    :disabled,
+    [aria-disabled="true"],
+    [data-disabled]:not([data-disabled="false"])
+  ) {
+    cursor: pointer;
+  }
+
+  input[type="file"]:not(:disabled)::file-selector-button {
+    cursor: pointer;
+  }
+
+  :where(button, input, select, textarea, [role], a[href], label):is(
+    :disabled,
+    [aria-disabled="true"],
+    [data-disabled]:not([data-disabled="false"])
+  ) {
+    cursor: default;
+  }
+
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--default-font-family);
+  }
+
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-family: var(--default-mono-font-family);
+    direction: ltr;
+    text-align: left;
+  }
+}
+
+/* Direction is a property of the selected UI language, not of code content. */
+:root[dir="rtl"] body {
+  direction: rtl;
+  text-align: right;
+  --default-font-family: "Yekan Bakh", "Geist", sans-serif;
+}
+
+:root[dir="rtl"] input:not([type="checkbox"]):not([type="radio"]),
+:root[dir="rtl"] textarea {
+  text-align: right;
+}
+
+/* Monaco and terminals contain source code, paths, and shell output. */
+.code-workspace {
+  direction: ltr;
+  text-align: left;
+  font-family: "Geist", "Yekan Bakh", sans-serif;
+  --ide-chrome: #f2f3f5;
+  --ide-project: #f7f8fa;
+}
+
+.dark .code-workspace {
+  --ide-chrome: #2b2d30;
+  --ide-project: #25262a;
+}
+
+.code-workspace [dir],
+:root[dir] .code-workspace input:not([type="checkbox"]):not([type="radio"]),
+:root[dir] .code-workspace textarea {
+  direction: ltr;
+  text-align: left;
+}
+
+.code-workspace-toolbar,
+.code-workspace-tabs,
+.code-workspace-status {
+  background: var(--ide-chrome);
+}
+
+.code-workspace-project {
+  background: var(--ide-project);
+}
+
+.code-workspace .file-tree {
+  font-family: "JetBrains Mono", "Geist Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.code-workspace .file-tree [role="treeitem"] {
+  min-height: 28px;
+  font-size: 12px;
+  border-radius: 5px;
+}
+
+.code-workspace .file-tree [aria-current="page"] {
+  background: color-mix(in srgb, #3574f0 18%, transparent);
+  box-shadow: inset 2px 0 #3574f0;
+}
+
+.monaco-editor,
+.xterm,
+.xterm *,
+.monaco-editor * {
+  direction: ltr;
+}
+
+/* Keep shell rows and the hidden input left-aligned in the Persian UI. */
+:root[dir] [data-testid="terminal-xterm"] .xterm,
+:root[dir] [data-testid="terminal-xterm"] .xterm * {
+  direction: ltr;
+  text-align: left;
+}
+
+@layer base {
+  :root {
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 5% 35%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@media (pointer: fine) {
+  @supports not (selector(::-webkit-scrollbar)) {
+    * {
+      scrollbar-color: #dadce0 transparent;
+      scrollbar-gutter: auto;
+      scrollbar-width: thin;
+    }
+  }
+
+  ::-webkit-scrollbar,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+    height: 12px;
+    width: 12px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: content-box currentColor;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    color: #dadce0;
+    min-height: 48px;
+    min-width: 48px;
+  }
+
+  :hover::-webkit-scrollbar-thumb {
+    color: #80868b;
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    color: #5f6368;
+  }
+
+  ::-webkit-scrollbar-button {
+    height: 0;
+    width: 0;
+  }
+}
+
+.scrollbar-on-hover {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.35s ease;
+}
+.scrollbar-on-hover:hover,
+.scrollbar-on-hover:focus-within {
+  scrollbar-color: rgba(128, 134, 139, 0.45) transparent;
+}
+.scrollbar-on-hover::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+  background: transparent;
+}
+.scrollbar-on-hover::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 0 8px;
+}
+.scrollbar-on-hover::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+  min-width: 40px;
+  min-height: 40px;
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease;
+}
+.scrollbar-on-hover:hover::-webkit-scrollbar-thumb,
+.scrollbar-on-hover:focus-within::-webkit-scrollbar-thumb {
+  background-color: rgba(128, 134, 139, 0.45);
+}
+.scrollbar-on-hover::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(128, 134, 139, 0.75);
+}
+.scrollbar-on-hover::-webkit-scrollbar-thumb:active {
+  background-color: rgba(95, 99, 104, 0.9);
+}
+.dark .scrollbar-on-hover:hover::-webkit-scrollbar-thumb,
+.dark .scrollbar-on-hover:focus-within::-webkit-scrollbar-thumb {
+  background-color: rgba(200, 205, 210, 0.35);
+}
+.dark .scrollbar-on-hover::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(220, 225, 230, 0.6);
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-marquee {
+  animation: marquee 2s linear infinite;
+}
+
+@keyframes settings-highlight {
+  0% {
+    background-color: oklch(0.85 0.1 290);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.settings-highlight {
+  animation: settings-highlight 1.5s ease-out;
+  border-radius: 0.5rem;
+}
+
+.dark .settings-highlight {
+  animation: settings-highlight-dark 1.5s ease-out;
+}
+
+@keyframes settings-highlight-dark {
+  0% {
+    background-color: oklch(0.35 0.1 290);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes questionnaire-submitted-confirmation {
+  0% {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  15%,
+  85% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.questionnaire-submitted-confirmation {
+  animation: questionnaire-submitted-confirmation 2s ease-in-out forwards;
+}
+
+/* In-between text-xs and text-sm */
+.text-xs-sm {
+  font-size: 0.82rem;
+}
+
+/* Chat prose keeps Persian text readable alongside source code and paths. */
+.chat-rich-text {
+  line-height: 1.95;
+  text-align: start;
+}
+
+.chat-rich-text :where(h1, h2, h3, h4):not(:where(.not-prose, .not-prose *)) {
+  margin-block: 1.35em 0.55em;
+  line-height: 1.65;
+  font-weight: 650;
+  letter-spacing: normal;
+}
+
+.chat-rich-text > :first-child {
+  margin-block-start: 0;
+}
+
+.chat-rich-text :where(p, ul, ol):not(:where(.not-prose, .not-prose *)) {
+  margin-block: 0.7em;
+}
+
+.chat-rich-text :where(ul, ol):not(:where(.not-prose, .not-prose *)) {
+  padding-inline-start: 1.6em;
+  padding-inline-end: 0;
+}
+
+.chat-rich-text :where(li):not(:where(.not-prose, .not-prose *)) {
+  padding-inline-start: 0.3em;
+  margin-block: 0.3em;
+}
+
+.chat-rich-text :where(li)::marker {
+  color: var(--muted-foreground);
+}
+
+.chat-rich-text :where(blockquote):not(:where(.not-prose, .not-prose *)) {
+  border-inline-start: 3px solid var(--primary);
+  border-inline-end: 0;
+  padding-inline: 1em;
+  padding-block: 0.15em;
+  margin-inline: 0;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  font-style: normal;
+}
+
+.chat-rich-text :where(pre) {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+  color: var(--foreground);
+  background: var(--muted);
+  max-width: 100%;
+  overflow-x: auto;
+  line-height: 1.7;
+  border-radius: 0.85rem;
+}
+
+.chat-rich-text :where(code) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.chat-rich-text :where(:not(pre) > code):not(:where(.not-prose, .not-prose *)) {
+  padding: 0.15em 0.4em;
+  border-radius: 0.35rem;
+  background: var(--muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.chat-rich-text :where(code)::before,
+.chat-rich-text :where(code)::after {
+  content: none;
+}
+
+.chat-rich-text :where(blockquote p)::before,
+.chat-rich-text :where(blockquote p)::after {
+  content: none;
+}
+
+.chat-rich-text :where(table):not(:where(.not-prose, .not-prose *)) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  font-size: 0.9em;
+}
+
+.chat-rich-text :where(th, td):not(:where(.not-prose, .not-prose *)) {
+  text-align: start;
+  padding: 0.65em 0.9em;
+}
+
+.chat-rich-text :where(th):not(:where(.not-prose, .not-prose *)) {
+  background: var(--muted);
+}
+
+.chat-action-list .group\/card {
+  margin-block: 0.25rem;
+  border-radius: 0.35rem;
+}
+
+.chat-action-list > p {
+  margin-block: 0.65rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}

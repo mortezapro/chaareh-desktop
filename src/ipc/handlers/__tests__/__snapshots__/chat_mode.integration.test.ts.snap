@@ -1,0 +1,21 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`chat mode (integration) > ask mode omits codebase context and does not apply changes > chat-mode-ask-all-messages 1`] = `
+"===
+role: system
+message: [[SYSTEM_MESSAGE]]
+
+===
+role: user
+message: [dump] hi"
+`;
+
+exports[`chat mode (integration) > defaults to Agent and sends the full agentic request > chat-mode-agent-all-messages 1`] = `
+"===
+role: system
+message: [[SYSTEM_MESSAGE]]
+
+===
+role: user
+message: [dump] hi"
+`;
