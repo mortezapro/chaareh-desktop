@@ -1,0 +1,50 @@
+name: Publish Windows release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-windows-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24.13.1
+          package-manager-cache: false
+      - name: Install npm
+        run: npm install -g npm@11.8.0
+      - name: Install dependencies
+        run: npm ci
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create production package
+        shell: pwsh
+        run: |
+          Remove-Item Env:E2E_TEST_BUILD -ErrorAction SilentlyContinue
+          npm run package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Archive portable application
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $folder = Get-ChildItem out -Directory | Where-Object { $_.Name -like '*-win32-x64' } | Select-Object -First 1
+          if (-not $folder -or -not (Get-ChildItem $folder.FullName -Filter '*.exe')) { throw 'Windows executable not found' }
+          $archive = Join-Path $env:RUNNER_TEMP "chaareh-desktop-$version-win32-x64.zip"
+          7z a -tzip $archive (Join-Path $folder.FullName '*')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "RELEASE_ARCHIVE=$archive" >> $env:GITHUB_ENV
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create $env:RELEASE_TAG $env:RELEASE_ARCHIVE --target $env:GITHUB_SHA --title "Chareh Desktop $env:RELEASE_TAG" --notes "Windows x64 portable release. Extract the complete archive and run the application executable. This build is not code-signed."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
