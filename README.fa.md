@@ -37,16 +37,6 @@ npm run dev
 
 هر Framework به ابزارهای توسعهٔ خودش نیاز دارد. جزئیات در [راهنمای Runtime](docs/runtime-adapters.md) آمده است.
 
-### سرویس‌های Backend
-
-اگر مجموعهٔ کامل چاره را دارید، سرویس‌های هم‌سطح را اجرا کنید.
-
-```sh
-npm run backend:up
-```
-
-این دستور به `../compose.yaml` نیاز دارد. برای API دیگر، `chareh_PLUGIN_API_URL` را مطابق `.env.example` تنظیم کنید. [راهنمای مجموعه](docs/ecosystem.md) ارتباط پروژه‌ها را توضیح می‌دهد.
-
 ## توسعه
 
 ```sh

@@ -29,7 +29,6 @@ Cloud sandboxes solve this by offloading execution to a remote, pre-configured e
 - Proxy cloud sandbox URL through local server (reuse `start_proxy_server.ts`) for script injection (component selector, visual editing, console capture)
 - "Copy shareable link" button in preview toolbar exposing the direct sandbox URL
 - Cloud icon/badge in preview toolbar to indicate cloud mode
-- چاره Engine endpoints for sandbox provisioning (authenticates Pro user, manages Vercel credentials)
 - Auto-hibernate sandboxes after 15 minutes of inactivity
 - Maximum 1 concurrent cloud sandbox per user (v1)
 - Stale sandbox reconciliation on چاره launch (clean up orphans from previous sessions)
@@ -105,44 +104,6 @@ Cloud sandboxes solve this by offloading execution to a remote, pre-configured e
 
 ## Technical Design
 
-### Architecture
-
-```
-User (Electron App)
-    |
-    v
-RuntimeModeSelector (Settings)
-    |  settings.runtimeMode2 = "host" | "docker" | "cloud"
-    v
-executeApp() decision point (app_handlers.ts)
-    |
-    ├── "host"  → executeAppLocalNode() [existing]
-    ├── "docker" → executeAppInDocker() [existing]
-    └── "cloud"  → executeAppInCloud() [NEW]
-                      |
-                      v
-                چاره Backend API
-                      |  (authenticates Pro user, manages Vercel credentials)
-                      v
-                Vercel Sandbox SDK
-                      |  (create sandbox, upload files, stream logs)
-                      v
-                Cloud Sandbox Running
-                      |  (preview URL: https://<id>.vercel.app)
-                      v
-                Local Proxy Server (start_proxy_server.ts)
-                      |  (injects چاره scripts, serves to iframe)
-                      v
-                PreviewIframe (proxied URL: http://localhost:5XXXX)
-```
-
-**Two-URL model:**
-
-- `appUrl` (proxied): `http://localhost:5XXXX` — used in iframe, has injected scripts for Pro features
-- `originalUrl` (direct): `https://<sandbox-id>.vercel.app` — shareable, used by "Copy link" and "Open in browser"
-
-This maps cleanly to the existing `appUrlAtom` which already stores both `appUrl` and `originalUrl`.
-
 ### Components Affected
 
 - **`src/lib/schemas.ts`** — Add `"cloud"` to `RuntimeMode2Schema` enum
@@ -177,7 +138,6 @@ This maps cleanly to the existing `appUrlAtom` which already stores both `appUrl
     uploadFiles(sandboxId: string, files: FileMap): Promise<void>;
   }
   ```
-- **New: چاره Engine endpoints** — Sandbox CRUD (create, destroy, status). Authenticates Pro subscription, manages Vercel credentials server-side.
 
 ### Data Model Changes
 
@@ -191,14 +151,6 @@ This maps cleanly to the existing `appUrlAtom` which already stores both `appUrl
 
 **No new IPC contracts needed for MVP.** The existing `runApp`/`stopApp`/`restartApp` contracts work as-is. `executeApp()` routes internally to the cloud implementation.
 
-**New چاره Engine API endpoints:**
-
-- `POST /api/sandboxes` — Create a sandbox (requires Pro auth)
-- `DELETE /api/sandboxes/:id` — Destroy a sandbox
-- `GET /api/sandboxes/:id/status` — Check sandbox status
-- `POST /api/sandboxes/:id/files` — Upload files to sandbox
-- `GET /api/sandboxes/:id/logs` — Stream logs (SSE or WebSocket)
-
 **Internal provider interface:** `CloudSandboxProvider` as described above, with a Vercel implementation.
 
 ## Implementation Plan
@@ -210,15 +162,6 @@ This maps cleanly to the existing `appUrlAtom` which already stores both `appUrl
 - [ ] Refactor `RunningAppInfo` to use `mode: "host" | "docker" | "cloud"` instead of `isDocker` boolean
 - [ ] Upgrade `start_proxy_server.ts` to support proxying remote HTTPS URLs with script injection
 - [ ] Add cloud icon/badge component for the preview toolbar
-
-### Phase 2: چاره Backend Endpoints
-
-- [ ] Determine if existing چاره Pro backend can be extended (or if new infrastructure is needed)
-- [ ] Implement sandbox CRUD endpoints: create, destroy, status
-- [ ] Implement file upload endpoint
-- [ ] Implement log streaming endpoint (SSE or WebSocket)
-- [ ] Add Pro subscription authentication to all endpoints
-- [ ] Add usage limits: max 1 concurrent sandbox, 15-min inactivity auto-hibernate
 
 ### Phase 3: Core Cloud Execution
 
@@ -268,7 +211,6 @@ This maps cleanly to the existing `appUrlAtom` which already stores both `appUrl
 
 ## Open Questions
 
-- **چاره Engine integration**: Sandbox management will be implemented in چاره Engine (the existing backend service). Specific endpoint design and Vercel SDK integration details need to be worked out.
 - **Vercel Sandbox SDK specifics**: What are the exact API methods, rate limits, and pricing? Detailed SDK documentation review needed before Phase 3.
 - **Environment variables**: How will apps that need `DATABASE_URL`, Supabase keys, etc. work in cloud mode? Deferred to follow-up, but needs a clear user-facing message in v1 ("Environment variables may not be available in cloud sandbox mode").
 - **`restartApp` with `removeNodeModules`**: What's the cloud equivalent? Destroy and recreate vs. re-upload to existing sandbox? Needs decision during Phase 5.

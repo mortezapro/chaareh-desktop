@@ -37,16 +37,6 @@ npm run dev
 
 Framework-specific runtimes require their own development tools. See [runtime setup](docs/runtime-adapters.md).
 
-### Backend services
-
-If you have the complete Chareh workspace, start the sibling services with:
-
-```sh
-npm run backend:up
-```
-
-This command requires `../compose.yaml`. For another API environment, configure `chareh_PLUGIN_API_URL` as described in `.env.example`. The [ecosystem guide](docs/ecosystem.md) explains the related projects.
-
 ## Windows portable build
 
 From this repository, run `npm run make` with `E2E_TEST_BUILD` unset. Open
